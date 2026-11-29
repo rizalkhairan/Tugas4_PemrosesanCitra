@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from dataclasses import field
 from enum import Enum
@@ -5,37 +6,59 @@ from pathlib import Path
 
 import flet as ft
 
-from src.results import RecognitionResult
+from src.cv.detector import Detector
+from src.cv.yolo import YoloCardDetector, YoloGestureDetector
+from src.results import DetectionResult
 
 
 class Mode(Enum):
     ROCK_PAPER_SCISSORS = "Rock Paper Scissors"
     PLAYING_CARDS = "Playing Cards"
-    YOLO_DETECTION = "YOLO Detection"
+
+DETECTORS: dict[Mode, Detector] = {}
+YOLO_DETECTORS: dict[Mode, Detector] = {
+    Mode.ROCK_PAPER_SCISSORS: YoloGestureDetector(),
+    Mode.PLAYING_CARDS: YoloCardDetector(),
+}
 
 
 @ft.control(kw_only=True)
 class ModeSelector(ft.Column):
     on_mode_change: Callable[[], None] = field(metadata={"skip": True})
-    width: int | float | None = 182
-    margin: ft.Margin | int | float | None = field(
-        default_factory=lambda: ft.Margin.symmetric(horizontal=4)
-    )
+    width: int | float | None = 204
+    margin: ft.Margin | int | float | None = field(default_factory=lambda: ft.Margin.symmetric(horizontal=4))
     spacing: int | float = 0
 
     def init(self):
+        self._task_options = {
+            Mode.ROCK_PAPER_SCISSORS: self._option(Mode.ROCK_PAPER_SCISSORS.value, ft.Icons.FRONT_HAND_OUTLINED, selected=True),
+            Mode.PLAYING_CARDS: self._option(Mode.PLAYING_CARDS.value, ft.Icons.STYLE_OUTLINED),
+        }
+        self._yolo_switch = ft.Switch(
+            padding=0,
+            tooltip="Use YOLO detection",
+            on_change=self.on_mode_change,
+        )
         self.controls = [
-            self._option(Mode.ROCK_PAPER_SCISSORS.value, ft.Icons.FRONT_HAND_OUTLINED, selected=True),
-            self._option(Mode.PLAYING_CARDS.value, ft.Icons.STYLE_OUTLINED),
+            *self._task_options.values(),
             ft.Divider(height=16, thickness=1),
-            self._option(Mode.YOLO_DETECTION.value, ft.Icons.CENTER_FOCUS_STRONG),
+            ft.ListTile(
+                leading=ft.Icon(ft.Icons.CENTER_FOCUS_STRONG),
+                title=ft.Text("YOLO Detection", size=14),
+                trailing=self._yolo_switch,
+                content_padding=ft.Padding.symmetric(horizontal=8),
+                horizontal_spacing=6,
+                min_leading_width=28,
+                on_click=self._toggle_yolo,
+            ),
         ]
 
-    def selected_mode(self) -> str:
-        for option in self.controls:
-            if isinstance(option, ft.ListTile) and option.selected:
-                return option.title.value
-        return ""
+    def selected_mode(self) -> Mode:
+        return next(mode for mode, option in self._task_options.items() if option.selected)
+
+    @property
+    def yolo_enabled(self) -> bool:
+        return self._yolo_switch.value
 
     def _option(self, label: str, icon: ft.IconData, *, selected: bool = False) -> ft.ListTile:
         return ft.ListTile(
@@ -52,9 +75,12 @@ class ModeSelector(ft.Column):
     def _select_mode(self, event: ft.Event[ft.ListTile]):
         if event.control.selected:
             return
-        for option in self.controls:
-            if isinstance(option, ft.ListTile):
-                option.selected = option is event.control
+        for option in self._task_options.values():
+            option.selected = option is event.control
+        self.on_mode_change()
+
+    def _toggle_yolo(self):
+        self._yolo_switch.value = not self._yolo_switch.value
         self.on_mode_change()
 
 
@@ -84,8 +110,8 @@ class ImageLoader(ft.Row):
 
 
 @ft.control(kw_only=True)
-class RecognitionResultView(ft.Column):
-    result: RecognitionResult = field(metadata={"skip": True})
+class DetectionResultView(ft.Column):
+    result: DetectionResult = field(metadata={"skip": True})
     margin: ft.Margin | int | float | None = field(default_factory=lambda: ft.Margin.only(top=12))
     horizontal_alignment: ft.CrossAxisAlignment = ft.CrossAxisAlignment.STRETCH
 
@@ -125,22 +151,59 @@ class RecognitionResultView(ft.Column):
 
 def main(page: ft.Page):
     page.padding = ft.Padding.only(top=10, right=10, bottom=10)
+    request_id = 0
 
-    def start_recognition(image: ft.FilePickerFile):
-        mode = Mode(mode_selector.selected_mode())
-        # page.run_task(recognize_image, image, mode)
+    def start_detection(image: ft.FilePickerFile):
+        nonlocal request_id
+        request_id += 1
+        current_request = request_id
 
-    def show_result(result_view: RecognitionResultView | None):
+        mode = mode_selector.selected_mode()
+        detectors = YOLO_DETECTORS if mode_selector.yolo_enabled else DETECTORS
+        detector = detectors.get(mode)
+        if detector is None:
+            show_result(None, message=f"No detector configured for {mode.value}.")
+            return
+
+        image_bytes = image.bytes
+        if not image_bytes:
+            show_result(None, message="Could not read the selected image.")
+            return
+
+        async def run_detection():
+            try:
+                result = await asyncio.to_thread(detector.detect, image_bytes)
+            except Exception as error:
+                if current_request == request_id:
+                    show_result(None, message=f"Detection failed: {error}")
+                    panel_content.update()
+                return
+
+            if current_request == request_id:
+                show_result(DetectionResultView(result=result))
+                panel_content.update()
+
+        show_result(None, message="Detecting objects…")
+        page.run_task(run_detection)
+
+    def show_result(result_view: DetectionResultView | None, *, message: str = "Upload an image to start"):
+        status_label.value = message
         panel_content.controls = [
             image_loader,
             result_view if result_view is not None else empty_result,
         ]
         panel_content.scroll = ft.ScrollMode.AUTO if result_view is not None else None
 
-    mode_selector = ModeSelector(on_mode_change=lambda: show_result(None))
-    image_loader = ImageLoader(on_image_loaded=start_recognition)
+    def clear_result():
+        nonlocal request_id
+        request_id += 1
+        show_result(None)
+
+    mode_selector = ModeSelector(on_mode_change=clear_result)
+    image_loader = ImageLoader(on_image_loaded=start_detection)
+    status_label = ft.Text(text_align=ft.TextAlign.CENTER)
     empty_result = ft.Container(
-        content=ft.Text("Upload an image to start", text_align=ft.TextAlign.CENTER),
+        content=status_label,
         alignment=ft.Alignment.CENTER,
         expand=True,
     )

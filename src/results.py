@@ -6,6 +6,6 @@ class ProcessingStep:
     image: bytes  # Encoded PNG or JPEG
 
 @dataclass
-class RecognitionResult:
+class DetectionResult:
     verdict: str
     steps: list[ProcessingStep]
