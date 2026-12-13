@@ -7,6 +7,8 @@ from pathlib import Path
 import flet as ft
 
 from src.cv.detector import Detector
+from src.cv.classical_rps import ClassicalRpsDetector
+from src.cv.live_yolo import LiveState, LiveYoloSession
 from src.cv.yolo import YoloCardDetector, YoloGestureDetector
 from src.results import DetectionResult
 
@@ -15,7 +17,9 @@ class Mode(Enum):
     ROCK_PAPER_SCISSORS = "Rock Paper Scissors"
     PLAYING_CARDS = "Playing Cards"
 
-DETECTORS: dict[Mode, Detector] = {}
+DETECTORS: dict[Mode, Detector] = {
+    Mode.ROCK_PAPER_SCISSORS: ClassicalRpsDetector(),
+}
 YOLO_DETECTORS: dict[Mode, Detector] = {
     Mode.ROCK_PAPER_SCISSORS: YoloGestureDetector(),
     Mode.PLAYING_CARDS: YoloCardDetector(),
@@ -145,6 +149,12 @@ class DetectionResultView(ft.Column):
                 weight=ft.FontWeight.BOLD,
                 text_align=ft.TextAlign.CENTER,
             ),
+            ft.Text(
+                f"Processing time: {self.result.processing_ms:.2f} ms"
+                if self.result.processing_ms is not None
+                else "Processing time: not measured",
+                text_align=ft.TextAlign.CENTER,
+            ),
             steps_view,
         ]
 
@@ -152,9 +162,11 @@ class DetectionResultView(ft.Column):
 def main(page: ft.Page):
     page.padding = ft.Padding.only(top=10, right=10, bottom=10)
     request_id = 0
+    live_session = LiveYoloSession(Path(__file__).resolve().parent)
 
     def start_detection(image: ft.FilePickerFile):
         nonlocal request_id
+        live_session.stop()
         request_id += 1
         current_request = request_id
 
@@ -189,18 +201,89 @@ def main(page: ft.Page):
     def show_result(result_view: DetectionResultView | None, *, message: str = "Upload an image to start"):
         status_label.value = message
         panel_content.controls = [
-            image_loader,
+            input_controls,
             result_view if result_view is not None else empty_result,
         ]
         panel_content.scroll = ft.ScrollMode.AUTO if result_view is not None else None
 
     def clear_result():
         nonlocal request_id
+        live_session.stop()
         request_id += 1
         show_result(None)
 
+    def start_live():
+        nonlocal request_id
+        if not mode_selector.yolo_enabled:
+            show_result(None, message="Enable YOLO Detection before starting the camera.")
+            panel_content.update()
+            return
+        try:
+            camera_index = int(camera_index_input.value or "0")
+        except ValueError:
+            show_result(None, message="Camera index must be an integer.")
+            panel_content.update()
+            return
+        request_id += 1
+        task = "gestures" if mode_selector.selected_mode() == Mode.ROCK_PAPER_SCISSORS else "cards"
+        try:
+            session_id = live_session.start(task, camera_index, bool(mirror_camera.value))
+        except Exception as error:
+            show_result(None, message=f"Could not start live detection: {error}")
+            panel_content.update()
+            return
+        live_image.src = None
+        live_stats.value = "Opening camera and loading model…"
+        panel_content.controls = [input_controls, live_panel]
+        panel_content.scroll = ft.ScrollMode.AUTO
+        panel_content.update()
+        page.run_task(poll_live, session_id)
+
+    def stop_live():
+        live_session.stop()
+        show_result(None, message="Live camera stopped.")
+        panel_content.update()
+
+    async def poll_live(session_id: int):
+        last_sequence = -1
+        while live_session.is_current(session_id):
+            result = live_session.latest_result()
+            if result is not None and result.sequence != last_sequence:
+                last_sequence = result.sequence
+                live_image.src = result.jpeg
+                live_stats.value = (
+                    f"{result.model_name}  |  detections: {result.detections}  |  "
+                    f"inference: {result.inference_ms:.1f} ms  |  "
+                    f"frame age: {result.end_to_end_ms:.1f} ms  |  {result.fps:.1f} FPS"
+                )
+                panel_content.update()
+            await asyncio.sleep(0.03)
+        if live_session.state == LiveState.ERROR:
+            show_result(None, message=f"Live detection failed: {live_session.error}")
+            panel_content.update()
+
     mode_selector = ModeSelector(on_mode_change=clear_result)
     image_loader = ImageLoader(on_image_loaded=start_detection)
+    camera_index_input = ft.TextField(value="0", label="Camera", width=90)
+    mirror_camera = ft.Checkbox(label="Mirror", value=True)
+    camera_controls = ft.Row(
+        controls=[
+            ft.Button("Start Camera", icon=ft.Icons.VIDEOCAM_OUTLINED, on_click=start_live),
+            ft.Button("Stop", icon=ft.Icons.STOP_CIRCLE_OUTLINED, on_click=stop_live),
+            camera_index_input,
+            mirror_camera,
+        ]
+    )
+    input_controls = ft.Column(controls=[image_loader, camera_controls], spacing=8)
+    # Flet 0.80 requires ``src`` at construction time, even when the image is
+    # populated later by the live-camera polling loop.
+    live_image = ft.Image(src="", height=520, fit=ft.BoxFit.CONTAIN)
+    live_stats = ft.Text(text_align=ft.TextAlign.CENTER)
+    live_panel = ft.Column(
+        controls=[live_stats, live_image],
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        spacing=8,
+    )
     status_label = ft.Text(text_align=ft.TextAlign.CENTER)
     empty_result = ft.Container(
         content=status_label,
