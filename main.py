@@ -251,13 +251,17 @@ def main(page: ft.Page):
             if result is not None and result.sequence != last_sequence:
                 last_sequence = result.sequence
                 live_image.src = result.jpeg
+                inference_status = "  |  Loading inference…" if result.loading_inference else ""
                 live_stats.value = (
                     f"{result.model_name}  |  detections: {result.detections}  |  "
                     f"inference: {result.inference_ms:.1f} ms  |  "
-                    f"frame age: {result.end_to_end_ms:.1f} ms  |  {result.fps:.1f} FPS"
+                    f"detection age: {result.end_to_end_ms:.1f} ms  |  {result.fps:.1f} FPS"
+                    f"{inference_status}"
                 )
-                panel_content.update()
-            await asyncio.sleep(0.03)
+                # Update only the changing controls. Updating the full panel at
+                # video rate can make Flet briefly rebuild/blank the image.
+                page.update(live_image, live_stats)
+            await asyncio.sleep(0.04)
         if live_session.state == LiveState.ERROR:
             show_result(None, message=f"Live detection failed: {live_session.error}")
             panel_content.update()
@@ -275,9 +279,15 @@ def main(page: ft.Page):
         ]
     )
     input_controls = ft.Column(controls=[image_loader, camera_controls], spacing=8)
-    # Flet 0.80 requires ``src`` at construction time, even when the image is
-    # populated later by the live-camera polling loop.
-    live_image = ft.Image(src="", height=520, fit=ft.BoxFit.CONTAIN)
+    # ``gapless_playback`` keeps the previous decoded JPEG on screen while the
+    # replacement is transferred and decoded, preventing white-frame flashes.
+    live_image = ft.Image(
+        src="",
+        height=520,
+        fit=ft.BoxFit.CONTAIN,
+        gapless_playback=True,
+        filter_quality=ft.FilterQuality.LOW,
+    )
     live_stats = ft.Text(text_align=ft.TextAlign.CENTER)
     live_panel = ft.Column(
         controls=[live_stats, live_image],

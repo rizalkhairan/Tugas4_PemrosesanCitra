@@ -1,0 +1,8 @@
+{
+  "classifier_experiment": "A6",
+  "description": "GUI deployment linking classifier A6 and detector B3; combined validation was explicitly skipped by user request",
+  "detector_experiment": "B3",
+  "end_to_end_validated": false,
+  "id": "DEPLOY-A6-B3",
+  "stage": "deployment"
+}

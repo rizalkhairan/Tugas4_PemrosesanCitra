@@ -1,0 +1,12 @@
+{
+  "created_at": "2026-12-19T07:56:49.750099+00:00",
+  "dataset_fingerprint": "c6f64223844d3a39e1701baedb4e2b3c5d1923b5574a3701c89b026485771f78",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "ultralytics": "8.4.220",
+    "torch": "2.15.0",
+    "opencv-python-headless": "5.1.0.95"
+  },
+  "source_checkpoint": "C:\\Users\\HP\\Documents\\Semester 7\\citra\\tugas4\\Tugas4_PemrosesanCitra\\model\\yolo-live\\cards\\experiments\\L1\\training\\weights\\best.pt",
+  "checkpoint_sha256": "bc0d65849a9987aa23f2c0989460c16ffaa609ef34186bca958c5a7e05546225"
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "gestures": {
+    "experiment_id": "L1",
+    "weights": "gestures/experiments/L1/best.pt",
+    "backend": "pytorch",
+    "imgsz": 512,
+    "conf": 0.1,
+    "iou": 0.7,
+    "nms": null,
+    "max_det": 5
+  },
+  "cards": {
+    "experiment_id": "L1",
+    "weights": "cards/experiments/L1/best.pt",
+    "backend": "pytorch",
+    "imgsz": 640,
+    "conf": 0.1,
+    "iou": 0.7,
+    "nms": null,
+    "max_det": 50
+  }
+}

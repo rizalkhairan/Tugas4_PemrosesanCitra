@@ -1,0 +1,11 @@
+{
+  "created_at": "2026-12-13T15:30:32.225542+00:00",
+  "dataset_fingerprint": "4bc58c753d1ce07d88b5357c2dc9bf5fefbfbe466892a1195369cb0384e23c02",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "ultralytics": "8.4.220",
+    "torch": "2.15.0",
+    "opencv-python-headless": "5.1.0.95"
+  },
+  "checkpoint_sha256": "dfd49b31ea9b931c49db1f0884862e8f53fcb044d48267197a6348944af50232"
+}
