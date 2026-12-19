@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections.abc import Callable
 from dataclasses import field
 from enum import Enum
@@ -6,6 +7,7 @@ from pathlib import Path
 
 import flet as ft
 
+from src.cv.cards import CardDetector
 from src.cv.detector import Detector
 from src.cv.yolo import YoloCardDetector, YoloGestureDetector
 from src.results import DetectionResult
@@ -15,11 +17,22 @@ class Mode(Enum):
     ROCK_PAPER_SCISSORS = "Rock Paper Scissors"
     PLAYING_CARDS = "Playing Cards"
 
-DETECTORS: dict[Mode, Detector] = {}
+DETECTORS: dict[Mode, Detector] = {
+    Mode.PLAYING_CARDS: CardDetector(),
+}
 YOLO_DETECTORS: dict[Mode, Detector] = {
     Mode.ROCK_PAPER_SCISSORS: YoloGestureDetector(),
     Mode.PLAYING_CARDS: YoloCardDetector(),
 }
+SUIT_ICONS = {"C": "♣", "D": "♦", "H": "♥", "S": "♠"}
+
+
+def format_suits(text: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        prefix, suit = match.groups()
+        return prefix + SUIT_ICONS[suit]
+
+    return re.sub(r"\b(10|[2-9AJQK]|Suit: )([CDHS])\b", replace, text)
 
 
 @ft.control(kw_only=True)
@@ -127,7 +140,7 @@ class DetectionResultView(ft.Column):
                     ft.Image(src=step.image, height=image_height, fit=ft.BoxFit.CONTAIN)
                     if step.image
                     else ft.Container(height=image_height, bgcolor=ft.Colors.GREY_200),
-                    ft.Text(step.label, text_align=ft.TextAlign.CENTER),
+                    ft.Text(format_suits(step.label), text_align=ft.TextAlign.CENTER),
                 ],
             )
             for step in self.result.steps
@@ -140,7 +153,7 @@ class DetectionResultView(ft.Column):
         )
         self.controls = [
             ft.Text(
-                f"Verdict: {self.result.verdict}",
+                f"Verdict: {format_suits(self.result.verdict)}",
                 size=20,
                 weight=ft.FontWeight.BOLD,
                 text_align=ft.TextAlign.CENTER,
