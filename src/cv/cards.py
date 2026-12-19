@@ -2,6 +2,7 @@ import pickle
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from time import perf_counter
 
 import cv2
 import numpy as np
@@ -124,6 +125,7 @@ class CardDetector:
             return pickle.load(file)
 
     def detect(self, image: bytes) -> DetectionResult:
+        started = perf_counter()
         source = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
         if source is None:
             raise ValueError("Could not decode the image.")
@@ -132,17 +134,17 @@ class CardDetector:
         card = align_card(source, mask)
         steps = [ProcessingStep("Input image", image), _step("Card mask", mask)]
         if card is None:
-            return DetectionResult("No card detected", steps)
+            return DetectionResult("No card detected", steps, (perf_counter() - started) * 1000)
 
         steps.append(_step("Aligned card", card))
         steps.append(_step("Top-left corner", card[:95, :42]))
         symbols = corner_symbols(card)
         if symbols is None:
-            return DetectionResult("No card detected", steps)
+            return DetectionResult("No card detected", steps, (perf_counter() - started) * 1000)
 
         rank_model, suit_model = self._models
         rank = rank_model.predict([hog(symbols.rank)])[0]
         suit = suit_model.predict([hog(symbols.suit)])[0]
         steps.append(_step(f"Rank: {rank}", symbols.rank))
         steps.append(_step(f"Suit: {suit}", symbols.suit))
-        return DetectionResult(f"{rank}{suit}", steps)
+        return DetectionResult(f"{rank}{suit}", steps, (perf_counter() - started) * 1000)

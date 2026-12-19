@@ -1,6 +1,7 @@
 import csv
 import os
 import pickle
+import sys
 from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
@@ -12,11 +13,20 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from src.cv.cards import MODEL_PATH, align_card, card_mask, corner_symbols, hog
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATASET_ZIP = Path(os.getenv("IF4073_DATASET_ZIP", PROJECT_ROOT / "IF4073-Tugas4-Dataset.zip")).expanduser()
+DATASET_ROOT = Path(
+    os.getenv(
+        "IF4073_CARDS_ROOT",
+        PROJECT_ROOT / "data" / "IF4073-Tugas4-Dataset" / "IF4073-Tugas4-Dataset" / "playing-cards",
+    )
+).expanduser()
 CARDS_FOLDER = "IF4073-Tugas4-Dataset/playing-cards"
 TRAINING_SIZE = 3640
 
@@ -26,28 +36,45 @@ SEED = 4073
 OPENCV_THREADS = 1
 
 
+def _training_rows(manifest: list[str]):
+    rows = [row for row in csv.DictReader(manifest) if row["split"] == "train"]
+    rows.sort(key=lambda row: row["image_path"])
+    if len(rows) != TRAINING_SIZE or len({row["image_path"] for row in rows}) != TRAINING_SIZE:
+        raise ValueError(f"Expected {TRAINING_SIZE:,} distinct training images.")
+    return rows
+
+
+def _decode_sample(row, data):
+    path = row["image_path"]
+    if sha256(data).hexdigest() != row["sha256_file"]:
+        raise ValueError(f"Image does not match the dataset manifest: {path}")
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError(f"Could not decode {path}")
+    card = align_card(image, card_mask(image))
+    symbols = corner_symbols(card) if card is not None else None
+    if symbols is None:
+        raise ValueError(f"Could not extract rank and suit from {path}")
+    return row["class_name"], symbols
+
+
 def training_samples():
-    with ZipFile(DATASET_ZIP) as archive:
-        manifest = archive.read(f"{CARDS_FOLDER}/manifest.csv").decode().splitlines()
-        rows = [row for row in csv.DictReader(manifest) if row["split"] == "train"]
-        rows.sort(key=lambda row: row["image_path"])
-        if len(rows) != TRAINING_SIZE or len({row["image_path"] for row in rows}) != TRAINING_SIZE:
-            raise ValueError(f"Expected {TRAINING_SIZE:,} distinct training images.")
+    if DATASET_ZIP.is_file():
+        with ZipFile(DATASET_ZIP) as archive:
+            manifest = archive.read(f"{CARDS_FOLDER}/manifest.csv").decode().splitlines()
+            for row in _training_rows(manifest):
+                yield _decode_sample(row, archive.read(f"{CARDS_FOLDER}/{row['image_path']}"))
+        return
 
-        for row in rows:
-            path = row["image_path"]
-            data = archive.read(f"{CARDS_FOLDER}/{path}")
-            if sha256(data).hexdigest() != row["sha256_file"]:
-                raise ValueError(f"Image does not match the dataset manifest: {path}")
-
-            image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-            if image is None:
-                raise ValueError(f"Could not decode {path}")
-            card = align_card(image, card_mask(image))
-            symbols = corner_symbols(card) if card is not None else None
-            if symbols is None:
-                raise ValueError(f"Could not extract rank and suit from {path}")
-            yield row["class_name"], symbols    # ok
+    manifest_path = DATASET_ROOT / "manifest.csv"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Playing-card dataset not found at {DATASET_ROOT} and archive not found at {DATASET_ZIP}. "
+            "Set IF4073_CARDS_ROOT or IF4073_DATASET_ZIP."
+        )
+    rows = _training_rows(manifest_path.read_text(encoding="utf-8").splitlines())
+    for row in rows:
+        yield _decode_sample(row, (DATASET_ROOT / row["image_path"]).read_bytes())
 
 
 def augmented_features(glyph):

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "experiment_id": "DEPLOY-A6-B3",
+  "artifact": "experiments/DEPLOY-A6-B3/model.joblib",
+  "classifier_experiment": "A6",
+  "detector_experiment": "B3",
+  "end_to_end_validated": false
+}

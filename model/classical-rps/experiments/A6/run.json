@@ -1,0 +1,17 @@
+{
+  "created_at": "2026-12-13T11:00:49.705779+00:00",
+  "dataset_fingerprint": "99d80f0d1ae1740160dc44b6fad3d4162508801e56fdfd3c4eeeee892f0fb585",
+  "packages": {
+    "Pillow": "13.0.0",
+    "joblib": "1.6.0",
+    "numpy": "2.5.5",
+    "opencv-python-headless": "5.1.0.95",
+    "scikit-image": "0.26.0",
+    "scikit-learn": "1.10.0"
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.5 (main, Jun 12 2025, 12:42:35) [MSC v.1943 64 bit (AMD64)]",
+  "seed": 4073,
+  "train_records": 483,
+  "validation_records": 138
+}

@@ -1,0 +1,9 @@
+{
+  "failures": 37,
+  "mean_iou": 0.2303720599023997,
+  "mean_processing_ms": 27133.365183334758,
+  "negative_count": 3828,
+  "positive_count": 483,
+  "recall_iou_0_3": 0.38405797101449274,
+  "recall_iou_0_5": 0.13768115942028986
+}

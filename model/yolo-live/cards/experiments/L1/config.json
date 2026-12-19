@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "task": "cards",
+  "experiment_id": "L1",
+  "base_model": "yolo26n.pt",
+  "train_imgsz": 640,
+  "live_imgsz": 640,
+  "batch": 4,
+  "seed": 4073,
+  "iou": 0.7,
+  "nms": null,
+  "max_det": 50,
+  "training_target_epochs": 50,
+  "training_completed_epochs": 23,
+  "selected_epoch": 18,
+  "training_completed": false
+}

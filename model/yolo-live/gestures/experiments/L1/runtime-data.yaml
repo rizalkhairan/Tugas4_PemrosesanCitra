@@ -1,0 +1,9 @@
+path: C:\Users\HP\Documents\Semester 7\citra\tugas4\Tugas4_PemrosesanCitra\data\IF4073-Tugas4-Dataset\IF4073-Tugas4-Dataset\rock-paper-scissors
+train: train/images
+val: valid/images
+test: test/images
+nc: 3
+names:
+- paper
+- rock
+- scissors
